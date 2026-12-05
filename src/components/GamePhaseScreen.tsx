@@ -89,9 +89,19 @@ export function GamePhaseScreen({
     return map;
   }, [game.players]);
 
-  const alivePlayers = useMemo(
-    () => game.players.filter((p) => p.alive),
+  const hostPlayer = useMemo(
+    () => game.players.find((p) => p.role === 'host') ?? null,
     [game.players]
+  );
+
+  const inGamePlayers = useMemo(
+    () => game.players.filter((p) => p.role !== 'host'),
+    [game.players]
+  );
+
+  const alivePlayers = useMemo(
+    () => inGamePlayers.filter((p) => p.alive),
+    [inGamePlayers]
   );
 
   const balanceHint = useMemo(() => getBalanceHint(game), [game]);
@@ -115,7 +125,7 @@ export function GamePhaseScreen({
     : null;
 
   const renderRoleBadge = (player: GamePlayer, forceReveal = false) => {
-    if (hideRoles && !forceReveal) {
+    if (hideRoles && !forceReveal && player.role !== 'host') {
       return <span className="badge badge-masked">Роль скрыта</span>;
     }
     const meta = ROLE_MAP[player.role];
@@ -174,8 +184,13 @@ export function GamePhaseScreen({
           <span className={`badge phase-pill ${getPhaseBadgeClass(game.phase)}`}>
             {getPhaseLabel(game)}
           </span>
+          {hostPlayer && (
+            <span className="badge role-badge team-host">
+              Ведущий: {hostPlayer.name}
+            </span>
+          )}
           <span className="badge badge-alive">
-            Живых: {alivePlayers.length} / {game.players.length}
+            Живых: {alivePlayers.length} / {inGamePlayers.length}
           </span>
         </div>
 
@@ -604,7 +619,7 @@ export function GamePhaseScreen({
             <span>
               <strong>Состав игроков и ручной статус</strong>{' '}
               <span className="muted">
-                ({alivePlayers.length} живых / {game.players.length})
+                ({alivePlayers.length} живых / {inGamePlayers.length})
               </span>
             </span>
             <span className="muted">{rosterOpen ? 'Свернуть ▲' : 'Развернуть ▼'}</span>
@@ -638,13 +653,15 @@ export function GamePhaseScreen({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      className={`btn btn-sm ${player.alive ? 'btn-ghost' : 'btn-secondary'}`}
-                      onClick={() => onToggleAliveManual(player.id)}
-                    >
-                      {player.alive ? 'Снять' : 'Вернуть'}
-                    </button>
+                    {player.role !== 'host' && (
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${player.alive ? 'btn-ghost' : 'btn-secondary'}`}
+                        onClick={() => onToggleAliveManual(player.id)}
+                      >
+                        {player.alive ? 'Снять' : 'Вернуть'}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

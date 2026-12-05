@@ -555,6 +555,34 @@ textarea {
   background: var(--gold-soft);
 }
 
+.role-pill.team-host.active,
+.role-badge.team-host {
+  background: var(--gold-soft);
+  border-color: rgba(229, 169, 60, 0.55);
+  color: var(--gold);
+}
+
+.host-picker-banner {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+.host-picker-banner.has-host {
+  background: linear-gradient(
+    135deg,
+    rgba(229, 169, 60, 0.14),
+    var(--surface-2)
+  );
+  border-color: rgba(229, 169, 60, 0.45);
+}
+
+.host-picker-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .role-pill.team-mafia.active,
 .role-badge.team-mafia {
   background: var(--crimson-soft);

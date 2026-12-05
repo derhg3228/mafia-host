@@ -8,6 +8,7 @@ import {
   finishGame,
   getAvailableNightCards,
   getBalanceHint,
+  pickRandomHost,
   resolveDayVote,
   resolveNightToDay,
   setNightChoice,
@@ -167,4 +168,65 @@ test('full game flow: Night 1 -> Day 1 -> Night 2 -> Day 2 (skip) -> Night 3 -> 
   game = finishGame(game, 'Победа города');
   assert.equal(game.phase, 'finished');
   assert.equal(game.winnerNote, 'Победа города');
+});
+
+test('host role: single-host uniqueness, pickRandomHost re-roll, Night 1 log, and exclusion from deaths/jail/balance', () => {
+  const preset = createPreset('С ведущим', ['Аня', 'Борис', 'Вика', 'Глеб', 'Дима']);
+  let game = startNewGame(preset.title, preset.players);
+
+  // pickRandomHost assigns exactly one host
+  game = pickRandomHost(game);
+  const firstHost = game.players.find((p) => p.role === 'host');
+  assert.ok(firstHost);
+  assert.equal(game.players.filter((p) => p.role === 'host').length, 1);
+
+  // Re-rolling with >1 players always picks someone else and resets previous host to civilian
+  for (let i = 0; i < 10; i += 1) {
+    const prevHostId = game.players.find((p) => p.role === 'host')?.id;
+    game = pickRandomHost(game);
+    const nextHosts = game.players.filter((p) => p.role === 'host');
+    assert.equal(nextHosts.length, 1);
+    assert.notEqual(nextHosts[0].id, prevHostId);
+    const prevHost = game.players.find((p) => p.id === prevHostId);
+    assert.equal(prevHost?.role, 'civilian');
+    assert.equal(prevHost?.alive, true);
+  }
+
+  // setPlayerRole(..., 'host') enforces single-host uniqueness
+  const [anya, boris, vika, gleb, dima] = game.players;
+  game = setPlayerRole(game, anya.id, 'host');
+  assert.equal(game.players.filter((p) => p.role === 'host').length, 1);
+  assert.equal(game.players.find((p) => p.id === anya.id)?.role, 'host');
+
+  game = setPlayerRole(game, boris.id, 'host');
+  assert.equal(game.players.filter((p) => p.role === 'host').length, 1);
+  assert.equal(game.players.find((p) => p.id === boris.id)?.role, 'host');
+  assert.equal(game.players.find((p) => p.id === anya.id)?.role, 'civilian');
+
+  // Set mafia + maniac/civilians: Boris is host, Vika is mafia, Anya & Gleb & Dima are civilians
+  game = setPlayerRole(game, vika.id, 'mafia');
+
+  // Night 1 logs Ведущий first and excludes host from Мирных жителей
+  game = completeNightOne(game);
+  assert.equal(game.history[0].lines[0], 'Ведущий: Борис');
+  assert.ok(game.history[0].lines.includes('Мирных жителей: 3'));
+
+  // Move to Night 2 and attempt to kill host at night -> ignored
+  game = completeDayOne(game);
+  game = toggleNightDeath(game, boris.id);
+  game = toggleNightDeath(game, gleb.id);
+  game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === boris.id)?.alive, true);
+  assert.equal(game.players.find((p) => p.id === gleb.id)?.alive, false);
+
+  // Attempt to jail host on Day 2 -> ignored
+  game = resolveDayVote(game, boris.id);
+  assert.equal(game.players.find((p) => p.id === boris.id)?.alive, true);
+  assert.ok(game.history[game.history.length - 1].lines.some((line) => line.includes('пропущено')));
+
+  // Kill another civilian (Dima) -> remaining in-game players: Vika (mafia) vs Anya (civilian) = 1 vs 1 -> Mafia win hint!
+  // Host (Boris) must NOT skew the balance hint.
+  game = toggleNightDeath(game, dima.id);
+  game = resolveNightToDay(game);
+  assert.ok(getBalanceHint(game)?.includes('мафия'));
 });

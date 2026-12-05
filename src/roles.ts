@@ -2,6 +2,13 @@ import type { ActionCardKey, RoleId, RoleMeta } from './types.ts';
 
 export const ROLES: RoleMeta[] = [
   {
+    id: 'host',
+    title: 'Ведущий',
+    shortHint: 'Ведёт игру, не участвует в ночных ходах и голосовании',
+    team: 'host',
+    hasNightCard: false,
+  },
+  {
     id: 'mafia',
     title: 'Мафия',
     shortHint: 'Участвует в ночном выстреле мафии',

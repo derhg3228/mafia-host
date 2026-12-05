@@ -6,7 +6,11 @@ import type { PlayerPreset, PresetPlayer } from '../types';
 export interface PresetsScreenProps {
   presets: PlayerPreset[];
   onSavePresets: (next: PlayerPreset[]) => void;
-  onStartGame: (presetTitle: string, players: PresetPlayer[]) => void;
+  onStartGame: (
+    presetTitle: string,
+    players: PresetPlayer[],
+    pickHostRandomly?: boolean,
+  ) => void;
   hasSavedActiveGame?: boolean;
   onResumeActiveGame?: () => void;
 }
@@ -175,10 +179,10 @@ export function PresetsScreen({
     }
   };
 
-  const handleLaunchGame = () => {
+  const handleLaunchGame = (pickHostRandomly = false) => {
     if (!canStartGame) return;
     const gameTitle = title.trim() || 'Быстрая игра';
-    onStartGame(gameTitle, validPlayers);
+    onStartGame(gameTitle, validPlayers, pickHostRandomly);
   };
 
   return (
@@ -385,9 +389,17 @@ export function PresetsScreen({
               type="button"
               className="btn btn-primary"
               disabled={!canStartGame}
-              onClick={handleLaunchGame}
+              onClick={() => handleLaunchGame(false)}
             >
               Начать игру (Ночь 1)
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={!canStartGame}
+              onClick={() => handleLaunchGame(true)}
+            >
+              🎲 Начать со случайным ведущим
             </button>
           </div>
         </section>

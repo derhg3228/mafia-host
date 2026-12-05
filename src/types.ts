@@ -1,4 +1,5 @@
 export type RoleId =
+  | 'host'
   | 'civilian'
   | 'mafia'
   | 'don'
@@ -12,7 +13,7 @@ export interface RoleMeta {
   id: RoleId;
   title: string;
   shortHint: string;
-  team: 'city' | 'mafia' | 'solo';
+  team: 'city' | 'mafia' | 'solo' | 'host';
   hasNightCard: boolean;
 }
 

@@ -7,6 +7,7 @@ import {
   completeDayOne,
   completeNightOne,
   finishGame,
+  pickRandomHost,
   resolveDayVote,
   resolveNightToDay,
   setNightChoice,
@@ -46,9 +47,13 @@ export default function App() {
     setPresets(next);
   };
 
-  const handleStartGame = (presetTitle: string, players: PresetPlayer[]) => {
+  const handleStartGame = (
+    presetTitle: string,
+    players: PresetPlayer[],
+    pickHostRandomly = false
+  ) => {
     const freshGame = startNewGame(presetTitle, players);
-    setActiveGame(freshGame);
+    setActiveGame(pickHostRandomly ? pickRandomHost(freshGame) : freshGame);
     setView('game');
   };
 
@@ -60,6 +65,10 @@ export default function App() {
 
   const handleSetRole = (playerId: string, role: RoleId) => {
     setActiveGame((prev) => (prev ? setPlayerRole(prev, playerId, role) : prev));
+  };
+
+  const handlePickRandomHost = () => {
+    setActiveGame((prev) => (prev ? pickRandomHost(prev) : prev));
   };
 
   const handleConfirmNightOne = () => {
@@ -111,6 +120,7 @@ export default function App() {
   };
 
   const showingGame = view === 'game' && activeGame !== null;
+  const hostPlayer = activeGame?.players.find((p) => p.role === 'host') ?? null;
 
   return (
     <div className="app-shell">
@@ -125,6 +135,7 @@ export default function App() {
               {showingGame && activeGame && (
                 <div className="app-subtitle muted">
                   Набор: {activeGame.presetTitle}
+                  {hostPlayer ? ` · Ведущий: ${hostPlayer.name}` : ''}
                 </div>
               )}
             </div>
@@ -167,6 +178,7 @@ export default function App() {
           <NightOneRolesScreen
             game={activeGame}
             onSetRole={handleSetRole}
+            onPickRandomHost={handlePickRandomHost}
             onConfirmNightOne={handleConfirmNightOne}
             onAbortToSetup={() => setView('setup')}
           />

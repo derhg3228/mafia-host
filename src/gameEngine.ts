@@ -93,9 +93,39 @@ export function startNewGame(presetTitle: string, players: PresetPlayer[]): Acti
 export function setPlayerRole(game: ActiveGame, playerId: string, role: RoleId): ActiveGame {
   return {
     ...game,
-    players: game.players.map((player) =>
-      player.id === playerId ? { ...player, role } : player,
-    ),
+    players: game.players.map((player) => {
+      if (player.id === playerId) {
+        return { ...player, role };
+      }
+      if (role === 'host' && player.role === 'host') {
+        return { ...player, role: 'civilian' };
+      }
+      return player;
+    }),
+  };
+}
+
+export function pickRandomHost(game: ActiveGame): ActiveGame {
+  if (game.players.length === 0) return game;
+
+  const currentHost = game.players.find((player) => player.role === 'host');
+  const candidates =
+    game.players.length > 1 && currentHost
+      ? game.players.filter((player) => player.id !== currentHost.id)
+      : game.players;
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+
+  return {
+    ...game,
+    players: game.players.map((player) => {
+      if (player.id === chosen.id) {
+        return { ...player, role: 'host', alive: true };
+      }
+      if (player.role === 'host') {
+        return { ...player, role: 'civilian', alive: true };
+      }
+      return player;
+    }),
   };
 }
 
@@ -247,7 +277,7 @@ export function resolveNightToDay(game: ActiveGame): ActiveGame {
 
   const killedPlayers: GamePlayer[] = [];
   const nextPlayers = game.players.map((player) => {
-    if (player.alive && deathSet.has(player.id)) {
+    if (player.alive && player.role !== 'host' && deathSet.has(player.id)) {
       const updated: GamePlayer = {
         ...player,
         alive: false,
@@ -302,7 +332,7 @@ export function resolveDayVote(game: ActiveGame, jailedPlayerId: string | null):
   let jailedPlayer: GamePlayer | null = null;
 
   const nextPlayers = game.players.map((player) => {
-    if (jailedPlayerId && player.id === jailedPlayerId && player.alive) {
+    if (jailedPlayerId && player.id === jailedPlayerId && player.alive && player.role !== 'host') {
       jailedPlayer = {
         ...player,
         alive: false,
@@ -340,7 +370,7 @@ export function resolveDayVote(game: ActiveGame, jailedPlayerId: string | null):
 
 export function togglePlayerAliveManual(game: ActiveGame, playerId: string): ActiveGame {
   const target = game.players.find((p) => p.id === playerId);
-  if (!target) return game;
+  if (!target || target.role === 'host') return game;
 
   const willBeAlive = !target.alive;
 
@@ -411,7 +441,7 @@ export function getBalanceHint(game: ActiveGame): string | null {
     return null;
   }
 
-  const alivePlayers = game.players.filter((p) => p.alive);
+  const alivePlayers = game.players.filter((p) => p.role !== 'host' && p.alive);
   if (alivePlayers.length === 0) {
     return 'Не осталось живых игроков — можно завершить игру.';
   }

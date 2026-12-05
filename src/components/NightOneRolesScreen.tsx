@@ -6,11 +6,13 @@ import type { ActiveGame, RoleId } from '../types';
 export interface NightOneRolesScreenProps {
   game: ActiveGame;
   onSetRole: (playerId: string, role: RoleId) => void;
+  onPickRandomHost: () => void;
   onConfirmNightOne: () => void;
   onAbortToSetup: () => void;
 }
 
 interface RoleCounts {
+  host: number;
   mafiaTotal: number;
   don: number;
   commissioner: number;
@@ -24,11 +26,18 @@ interface RoleCounts {
 export function NightOneRolesScreen({
   game,
   onSetRole,
+  onPickRandomHost,
   onConfirmNightOne,
   onAbortToSetup,
 }: NightOneRolesScreenProps): React.JSX.Element {
+  const hostPlayer = useMemo(
+    () => game.players.find((player) => player.role === 'host') ?? null,
+    [game.players],
+  );
+
   const counts = useMemo<RoleCounts>(() => {
     const result: RoleCounts = {
+      host: 0,
       mafiaTotal: 0,
       don: 0,
       commissioner: 0,
@@ -41,6 +50,9 @@ export function NightOneRolesScreen({
 
     for (const player of game.players) {
       switch (player.role) {
+        case 'host':
+          result.host += 1;
+          break;
         case 'mafia':
           result.mafiaTotal += 1;
           break;
@@ -76,8 +88,14 @@ export function NightOneRolesScreen({
     key: string;
     label: string;
     count: number;
-    team: 'mafia' | 'city' | 'solo';
+    team: 'host' | 'mafia' | 'city' | 'solo';
   }> = [
+    {
+      key: 'host',
+      label: `Ведущий: ${counts.host}`,
+      count: counts.host,
+      team: 'host',
+    },
     {
       key: 'mafia',
       label:
@@ -139,6 +157,28 @@ export function NightOneRolesScreen({
           <span className="badge">
             {game.presetTitle} · {game.players.length} игр.
           </span>
+        </div>
+
+        <div className={`banner host-picker-banner${hostPlayer ? ' has-host' : ''}`}>
+          <div className="host-picker-info">
+            {hostPlayer ? (
+              <>
+                <span className="badge role-badge team-host">Ведущий</span>
+                <strong>Ведущий партии: {hostPlayer.name}</strong>
+              </>
+            ) : (
+              <span className="muted">
+                Ведущий не выбран (выберите ниже или случайно)
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onPickRandomHost}
+          >
+            {hostPlayer ? '🎲 Перевыбрать ведущего' : '🎲 Выбрать ведущего случайно'}
+          </button>
         </div>
 
         <div className="summary-chips" aria-label="Сводка ролей">
