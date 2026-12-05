@@ -8,13 +8,13 @@ import {
   finishGame,
   getAvailableNightCards,
   getBalanceHint,
+  getPredictedNightDeaths,
   pickRandomHost,
   resolveDayVote,
   resolveNightToDay,
   setNightChoice,
   setPlayerRole,
   startNewGame,
-  toggleNightDeath,
   togglePlayerAliveManual,
   updatePreset,
 } from './gameEngine.ts';
@@ -45,17 +45,18 @@ test('preset create, update, and clone', () => {
   );
 });
 
-test('getAvailableNightCards excludes civilian/immortal and tracks dead actors', () => {
+test('getAvailableNightCards excludes civilian/immortal and completely omits dead/jailed actors', () => {
   const preset = createPreset('Тест', ['Аня', 'Борис', 'Вика', 'Глеб', 'Дима', 'Ева']);
   let game = startNewGame(preset.title, preset.players);
 
   assert.equal(getAvailableNightCards(game).length, 0);
 
-  game = setPlayerRole(game, game.players[0].id, 'don');
-  game = setPlayerRole(game, game.players[1].id, 'mafia');
-  game = setPlayerRole(game, game.players[2].id, 'commissioner');
-  game = setPlayerRole(game, game.players[3].id, 'doctor');
-  game = setPlayerRole(game, game.players[4].id, 'immortal');
+  const [anya, boris, vika, gleb, dima] = game.players;
+  game = setPlayerRole(game, anya.id, 'don');
+  game = setPlayerRole(game, boris.id, 'mafia');
+  game = setPlayerRole(game, vika.id, 'commissioner');
+  game = setPlayerRole(game, gleb.id, 'doctor');
+  game = setPlayerRole(game, dima.id, 'immortal');
   // players[5] stays civilian
 
   const cards = getAvailableNightCards(game);
@@ -63,16 +64,104 @@ test('getAvailableNightCards excludes civilian/immortal and tracks dead actors',
     cards.map((c) => c.key),
     ['mafia_shot', 'don_check', 'commissioner', 'doctor'],
   );
-  assert.equal(cards[0].actors.length, 2); // don + mafia
-  assert.equal(cards[0].isAlive, true);
+  assert.deepEqual(
+    cards[0].actors.map((a) => a.id),
+    [anya.id, boris.id],
+  );
 
-  // Kill don manually -> don_check becomes dead, mafia_shot stays alive because mafia is alive
-  game = togglePlayerAliveManual(game, game.players[0].id);
+  // Kill don manually -> don_check disappears completely, mafia_shot keeps only alive mafia teammate
+  game = togglePlayerAliveManual(game, anya.id);
   const cardsAfterDonDeath = getAvailableNightCards(game);
+  assert.deepEqual(
+    cardsAfterDonDeath.map((c) => c.key),
+    ['mafia_shot', 'commissioner', 'doctor'],
+  );
   const mafiaShot = cardsAfterDonDeath.find((c) => c.key === 'mafia_shot');
-  const donCheck = cardsAfterDonDeath.find((c) => c.key === 'don_check');
-  assert.equal(mafiaShot?.isAlive, true);
-  assert.equal(donCheck?.isAlive, false);
+  assert.deepEqual(
+    mafiaShot?.actors.map((a) => a.id),
+    [boris.id],
+  );
+
+  // Jail remaining mafia -> mafia_shot disappears completely
+  game = resolveDayVote(game, boris.id);
+  const cardsAfterMafiaJailed = getAvailableNightCards(game);
+  assert.deepEqual(
+    cardsAfterMafiaJailed.map((c) => c.key),
+    ['commissioner', 'doctor'],
+  );
+});
+
+test('automatic night kills: mafia_shot + maniac, doctor save, and immortal survival', () => {
+  const preset = createPreset('Автоубийства', [
+    'Аня',
+    'Борис',
+    'Вика',
+    'Глеб',
+    'Дима',
+    'Ева',
+    'Женя',
+  ]);
+  let game = startNewGame(preset.title, preset.players);
+  const [anya, boris, vika, gleb, dima, eva, zhenya] = game.players;
+
+  game = setPlayerRole(game, anya.id, 'mafia');
+  game = setPlayerRole(game, boris.id, 'maniac');
+  game = setPlayerRole(game, vika.id, 'doctor');
+  game = setPlayerRole(game, gleb.id, 'immortal');
+  // dima, eva, zhenya are civilians
+
+  game = completeNightOne(game);
+  game = completeDayOne(game);
+
+  // Night 2: mafia shoots dima, maniac kills eva, doctor heals zhenya -> dima & eva die
+  game = setNightChoice(game, 'mafia_shot', dima.id);
+  game = setNightChoice(game, 'maniac', eva.id);
+  game = setNightChoice(game, 'doctor', zhenya.id);
+  assert.deepEqual(
+    getPredictedNightDeaths(game).map((p) => p.id),
+    [dima.id, eva.id],
+  );
+
+  // Doctor switches heal to dima -> only eva dies
+  game = setNightChoice(game, 'doctor', dima.id);
+  assert.deepEqual(
+    getPredictedNightDeaths(game).map((p) => p.id),
+    [eva.id],
+  );
+
+  game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === dima.id)?.alive, true);
+  assert.equal(game.players.find((p) => p.id === eva.id)?.alive, false);
+  assert.equal(game.players.find((p) => p.id === eva.id)?.eliminatedReason, 'night');
+  assert.deepEqual(game.currentNightChoices, {});
+
+  // Day 2 skip -> Night 3: both mafia and maniac attack immortal (gleb) -> no deaths
+  game = resolveDayVote(game, null);
+  game = setNightChoice(game, 'mafia_shot', gleb.id);
+  game = setNightChoice(game, 'maniac', gleb.id);
+  game = setNightChoice(game, 'doctor', zhenya.id);
+  assert.deepEqual(getPredictedNightDeaths(game), []);
+
+  game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === gleb.id)?.alive, true);
+  assert.ok(game.history[game.history.length - 1].lines.includes('Ночь прошла без жертв'));
+
+  // Day 3 skip -> Night 4: mafia kills doctor (vika), maniac kills dima -> both die, doctor card disappears next night
+  game = resolveDayVote(game, null);
+  game = setNightChoice(game, 'mafia_shot', vika.id);
+  game = setNightChoice(game, 'maniac', dima.id);
+  game = setNightChoice(game, 'doctor', zhenya.id);
+  assert.deepEqual(
+    getPredictedNightDeaths(game).map((p) => p.id),
+    [vika.id, dima.id],
+  );
+  game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === vika.id)?.alive, false);
+  assert.equal(game.players.find((p) => p.id === dima.id)?.alive, false);
+  assert.deepEqual(
+    getAvailableNightCards(game).map((c) => c.key),
+    ['mafia_shot', 'maniac'],
+  );
 });
 
 test('full game flow: Night 1 -> Day 1 -> Night 2 -> Day 2 (skip) -> Night 3 -> Day 3 (jail) + manual toggle', () => {
@@ -103,19 +192,19 @@ test('full game flow: Night 1 -> Day 1 -> Night 2 -> Day 2 (skip) -> Night 3 -> 
   assert.equal(game.history.length, 2);
   assert.match(game.history[1].title, /День 1/);
 
-  // Night 2 choices & host selects dima as dead (toggle on, off, on)
+  // Night 2 choices: mafia shoots dima, doctor heals boris -> dima dies automatically
   game = setNightChoice(game, 'mafia_shot', dima.id);
   game = setNightChoice(game, 'commissioner', anya.id);
   game = setNightChoice(game, 'doctor', boris.id);
-  game = toggleNightDeath(game, dima.id);
-  assert.deepEqual(game.currentNightDeaths, [dima.id]);
-  game = toggleNightDeath(game, dima.id);
-  assert.deepEqual(game.currentNightDeaths, []);
-  game = toggleNightDeath(game, dima.id);
+  assert.deepEqual(
+    getPredictedNightDeaths(game).map((p) => p.id),
+    [dima.id],
+  );
 
   game = resolveNightToDay(game);
   assert.equal(game.phase, 'day_vote');
   assert.equal(game.round, 2);
+  assert.deepEqual(game.currentNightChoices, {});
   assert.equal(game.lastDoctorTargetId, boris.id);
   const dimaAfterNight2 = game.players.find((p) => p.id === dima.id);
   assert.equal(dimaAfterNight2?.alive, false);
@@ -130,11 +219,10 @@ test('full game flow: Night 1 -> Day 1 -> Night 2 -> Day 2 (skip) -> Night 3 -> 
   assert.equal(game.phase, 'night_action');
   assert.equal(game.round, 3);
   assert.deepEqual(game.currentNightChoices, {});
-  assert.deepEqual(game.currentNightDeaths, []);
   assert.equal(game.history[3].title, 'День 2');
   assert.ok(game.history[3].lines.some((line) => line.includes('пропущено')));
 
-  // Night 3: no deaths -> Day 3
+  // Night 3: mafia shoots immortal (gleb) -> no deaths -> Day 3
   game = setNightChoice(game, 'mafia_shot', gleb.id);
   game = setNightChoice(game, 'doctor', eva.id);
   game = resolveNightToDay(game);
@@ -211,22 +299,27 @@ test('host role: single-host uniqueness, pickRandomHost re-roll, Night 1 log, an
   assert.equal(game.history[0].lines[0], 'Ведущий: Борис');
   assert.ok(game.history[0].lines.includes('Мирных жителей: 3'));
 
-  // Move to Night 2 and attempt to kill host at night -> ignored
+  // Move to Night 2 and attempt to shoot host at night -> ignored
   game = completeDayOne(game);
-  game = toggleNightDeath(game, boris.id);
-  game = toggleNightDeath(game, gleb.id);
+  game = setNightChoice(game, 'mafia_shot', boris.id);
+  assert.deepEqual(getPredictedNightDeaths(game), []);
   game = resolveNightToDay(game);
   assert.equal(game.players.find((p) => p.id === boris.id)?.alive, true);
-  assert.equal(game.players.find((p) => p.id === gleb.id)?.alive, false);
 
   // Attempt to jail host on Day 2 -> ignored
   game = resolveDayVote(game, boris.id);
   assert.equal(game.players.find((p) => p.id === boris.id)?.alive, true);
   assert.ok(game.history[game.history.length - 1].lines.some((line) => line.includes('пропущено')));
 
-  // Kill another civilian (Dima) -> remaining in-game players: Vika (mafia) vs Anya (civilian) = 1 vs 1 -> Mafia win hint!
+  // Night 3: kill Gleb -> Day 3 skip -> Night 4: kill Dima -> remaining in-game players: Vika (mafia) vs Anya (civilian) = 1 vs 1 -> Mafia win hint!
   // Host (Boris) must NOT skew the balance hint.
-  game = toggleNightDeath(game, dima.id);
+  game = setNightChoice(game, 'mafia_shot', gleb.id);
   game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === gleb.id)?.alive, false);
+
+  game = resolveDayVote(game, null);
+  game = setNightChoice(game, 'mafia_shot', dima.id);
+  game = resolveNightToDay(game);
+  assert.equal(game.players.find((p) => p.id === dima.id)?.alive, false);
   assert.ok(getBalanceHint(game)?.includes('мафия'));
 });

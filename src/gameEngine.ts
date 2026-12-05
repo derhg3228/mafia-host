@@ -84,7 +84,6 @@ export function startNewGame(presetTitle: string, players: PresetPlayer[]): Acti
       alive: true,
     })),
     currentNightChoices: {},
-    currentNightDeaths: [],
     lastDoctorTargetId: null,
     history: [],
   };
@@ -175,7 +174,6 @@ export function completeDayOne(game: ActiveGame): ActiveGame {
     round: 2,
     phase: 'night_action',
     currentNightChoices: {},
-    currentNightDeaths: [],
     history: [...game.history, entry],
   };
 }
@@ -208,19 +206,20 @@ const CARD_META: Record<ActionCardKey, { title: string; subtitle: string }> = {
 };
 
 function getActorsForCard(players: GamePlayer[], key: ActionCardKey): GamePlayer[] {
+  const alivePlayers = players.filter((p) => p.alive);
   switch (key) {
     case 'mafia_shot':
-      return players.filter((p) => p.role === 'mafia' || p.role === 'don');
+      return alivePlayers.filter((p) => p.role === 'mafia' || p.role === 'don');
     case 'don_check':
-      return players.filter((p) => p.role === 'don');
+      return alivePlayers.filter((p) => p.role === 'don');
     case 'prostitute':
-      return players.filter((p) => p.role === 'prostitute');
+      return alivePlayers.filter((p) => p.role === 'prostitute');
     case 'commissioner':
-      return players.filter((p) => p.role === 'commissioner');
+      return alivePlayers.filter((p) => p.role === 'commissioner');
     case 'doctor':
-      return players.filter((p) => p.role === 'doctor');
+      return alivePlayers.filter((p) => p.role === 'doctor');
     case 'maniac':
-      return players.filter((p) => p.role === 'maniac');
+      return alivePlayers.filter((p) => p.role === 'maniac');
   }
 }
 
@@ -237,7 +236,6 @@ export function getAvailableNightCards(game: ActiveGame): NightCardDescriptor[] 
       title: meta.title,
       subtitle: meta.subtitle,
       actors,
-      isAlive: actors.some((actor) => actor.alive),
     });
   }
 
@@ -258,26 +256,47 @@ export function setNightChoice(
   };
 }
 
-export function toggleNightDeath(game: ActiveGame, playerId: string): ActiveGame {
-  const exists = game.currentNightDeaths.includes(playerId);
-  const currentNightDeaths = exists
-    ? game.currentNightDeaths.filter((id) => id !== playerId)
-    : [...game.currentNightDeaths, playerId];
+export function getPredictedNightDeaths(game: ActiveGame): GamePlayer[] {
+  const activeCards = getAvailableNightCards(game);
+  const attackedIds = new Set<string>();
 
-  return {
-    ...game,
-    currentNightDeaths,
-  };
+  if (activeCards.some((c) => c.key === 'mafia_shot')) {
+    const mafiaTarget = game.currentNightChoices.mafia_shot;
+    if (typeof mafiaTarget === 'string') {
+      attackedIds.add(mafiaTarget);
+    }
+  }
+
+  if (activeCards.some((c) => c.key === 'maniac')) {
+    const maniacTarget = game.currentNightChoices.maniac;
+    if (typeof maniacTarget === 'string') {
+      attackedIds.add(maniacTarget);
+    }
+  }
+
+  const healedId = activeCards.some((c) => c.key === 'doctor')
+    ? (game.currentNightChoices.doctor ?? null)
+    : null;
+
+  return game.players.filter(
+    (p) =>
+      p.alive &&
+      p.role !== 'host' &&
+      attackedIds.has(p.id) &&
+      p.id !== healedId &&
+      p.role !== 'immortal',
+  );
 }
 
 export function resolveNightToDay(game: ActiveGame): ActiveGame {
   const cards = getAvailableNightCards(game);
   const playerById = new Map(game.players.map((p) => [p.id, p]));
-  const deathSet = new Set(game.currentNightDeaths);
+  const predictedDeaths = getPredictedNightDeaths(game);
+  const deathSet = new Set(predictedDeaths.map((p) => p.id));
 
   const killedPlayers: GamePlayer[] = [];
   const nextPlayers = game.players.map((player) => {
-    if (player.alive && player.role !== 'host' && deathSet.has(player.id)) {
+    if (deathSet.has(player.id)) {
       const updated: GamePlayer = {
         ...player,
         alive: false,
@@ -292,7 +311,6 @@ export function resolveNightToDay(game: ActiveGame): ActiveGame {
 
   const lines: string[] = [];
   for (const card of cards) {
-    if (!card.isAlive) continue;
     const targetId = game.currentNightChoices[card.key] ?? null;
     const targetPlayer = targetId ? playerById.get(targetId) : undefined;
     lines.push(`${card.title}: ${targetPlayer ? targetPlayer.name : 'без выбора'}`);
@@ -304,11 +322,10 @@ export function resolveNightToDay(game: ActiveGame): ActiveGame {
     lines.push('Ночь прошла без жертв');
   }
 
-  const doctorCard = cards.find((c) => c.key === 'doctor');
-  const nextLastDoctorTargetId =
-    doctorCard && doctorCard.isAlive
-      ? (game.currentNightChoices.doctor ?? null)
-      : game.lastDoctorTargetId;
+  const hasDoctorCard = cards.some((c) => c.key === 'doctor');
+  const nextLastDoctorTargetId = hasDoctorCard
+    ? (game.currentNightChoices.doctor ?? null)
+    : game.lastDoctorTargetId;
 
   const entry: HistoryEntry = {
     id: generateId('hist'),
@@ -323,6 +340,7 @@ export function resolveNightToDay(game: ActiveGame): ActiveGame {
     ...game,
     players: nextPlayers,
     phase: 'day_vote',
+    currentNightChoices: {},
     lastDoctorTargetId: nextLastDoctorTargetId,
     history: [...game.history, entry],
   };
@@ -363,7 +381,6 @@ export function resolveDayVote(game: ActiveGame, jailedPlayerId: string | null):
     round: game.round + 1,
     phase: 'night_action',
     currentNightChoices: {},
-    currentNightDeaths: [],
     history: [...game.history, entry],
   };
 }
@@ -391,10 +408,6 @@ export function togglePlayerAliveManual(game: ActiveGame, playerId: string): Act
     };
   });
 
-  const nextNightDeaths = willBeAlive
-    ? game.currentNightDeaths
-    : game.currentNightDeaths.filter((id) => id !== playerId);
-
   const entry: HistoryEntry = {
     id: generateId('hist'),
     round: game.round,
@@ -411,7 +424,6 @@ export function togglePlayerAliveManual(game: ActiveGame, playerId: string): Act
   return {
     ...game,
     players: nextPlayers,
-    currentNightDeaths: nextNightDeaths,
     history: [...game.history, entry],
   };
 }

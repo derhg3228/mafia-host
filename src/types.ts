@@ -61,7 +61,6 @@ export interface NightCardDescriptor {
   title: string;
   subtitle: string;
   actors: GamePlayer[];
-  isAlive: boolean;
 }
 
 export interface HistoryEntry {
@@ -80,7 +79,6 @@ export interface ActiveGame {
   phase: Exclude<GamePhase, 'setup'>;
   players: GamePlayer[];
   currentNightChoices: NightChoices;
-  currentNightDeaths: string[];
   lastDoctorTargetId?: string | null;
   winnerNote?: string;
   history: HistoryEntry[];

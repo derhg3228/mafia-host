@@ -697,14 +697,6 @@ textarea {
   border-left-color: #d946ef;
 }
 
-.night-card-dead {
-  opacity: 0.62;
-  background: rgba(23, 27, 36, 0.7);
-  border-style: dashed;
-  border-left-style: solid;
-  gap: 6px;
-}
-
 .night-card-head {
   display: flex;
   align-items: flex-start;
@@ -718,10 +710,6 @@ textarea {
   margin-top: 2px;
 }
 
-.night-card-bluff {
-  font-size: 0.88rem;
-}
-
 .doctor-last-hint {
   font-size: 0.85rem;
   padding: 6px 10px;
@@ -731,15 +719,14 @@ textarea {
   color: #8be6bc;
 }
 
-/* Target & Casualty Chips */
+/* Target Chips */
 .target-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.target-chip,
-.death-chip {
+.target-chip {
   min-height: 40px;
   padding: 8px 13px;
   border-radius: var(--radius-sm);
@@ -759,8 +746,7 @@ textarea {
   touch-action: manipulation;
 }
 
-.target-chip:hover,
-.death-chip:hover {
+.target-chip:hover {
   background: var(--surface-3);
 }
 
@@ -792,21 +778,6 @@ textarea {
 .chip-role-muted {
   font-size: 0.76rem;
   color: var(--text-muted);
-}
-
-.death-chip.selected {
-  background: var(--crimson-soft);
-  border-color: var(--crimson);
-  color: #ff9da0;
-  font-weight: 700;
-}
-
-.chip-tag {
-  font-size: 0.72rem;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--gold-soft);
-  color: var(--gold);
 }
 
 /* Verification Badges */
@@ -843,11 +814,15 @@ textarea {
 
 /* Night Summary & Day Vote */
 .night-choices-recap,
-.night-deaths-picker,
+.night-predicted-deaths,
 .day-vote-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.night-no-deaths {
+  font-size: 0.9rem;
 }
 
 .recap-label {

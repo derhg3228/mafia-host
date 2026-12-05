@@ -13,7 +13,6 @@ import {
   setNightChoice,
   setPlayerRole,
   startNewGame,
-  toggleNightDeath,
   togglePlayerAliveManual,
 } from './gameEngine';
 import {
@@ -85,12 +84,6 @@ export default function App() {
   ) => {
     setActiveGame((prev) =>
       prev ? setNightChoice(prev, cardKey, targetPlayerId) : prev
-    );
-  };
-
-  const handleToggleNightDeath = (playerId: string) => {
-    setActiveGame((prev) =>
-      prev ? toggleNightDeath(prev, playerId) : prev
     );
   };
 
@@ -188,7 +181,6 @@ export default function App() {
               game={activeGame}
               onCompleteDayOne={handleCompleteDayOne}
               onSetNightChoice={handleSetNightChoice}
-              onToggleNightDeath={handleToggleNightDeath}
               onResolveNightToDay={handleResolveNightToDay}
               onResolveDayVote={handleResolveDayVote}
               onToggleAliveManual={handleToggleAliveManual}

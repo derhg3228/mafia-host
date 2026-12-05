@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getAvailableNightCards, getBalanceHint } from '../gameEngine';
+import {
+  getAvailableNightCards,
+  getBalanceHint,
+  getPredictedNightDeaths,
+} from '../gameEngine';
 import { ROLE_MAP } from '../roles';
 import type { ActionCardKey, ActiveGame, GamePlayer, NightCardDescriptor } from '../types';
 
@@ -7,7 +11,6 @@ export interface GamePhaseScreenProps {
   game: ActiveGame;
   onCompleteDayOne: () => void;
   onSetNightChoice: (cardKey: ActionCardKey, targetPlayerId: string | null) => void;
-  onToggleNightDeath: (playerId: string) => void;
   onResolveNightToDay: () => void;
   onResolveDayVote: (jailedPlayerId: string | null) => void;
   onToggleAliveManual: (playerId: string) => void;
@@ -64,7 +67,6 @@ export function GamePhaseScreen({
   game,
   onCompleteDayOne,
   onSetNightChoice,
-  onToggleNightDeath,
   onResolveNightToDay,
   onResolveDayVote,
   onToggleAliveManual,
@@ -173,8 +175,10 @@ export function GamePhaseScreen({
     return null;
   };
 
-  const selectedDeathsCount = game.currentNightDeaths.length;
-  const aliveNightCards = nightCards.filter((c) => c.isAlive);
+  const predictedDeaths = useMemo(
+    () => (game.phase === 'night_action' ? getPredictedNightDeaths(game) : []),
+    [game]
+  );
 
   return (
     <div className="game-main">
@@ -298,8 +302,8 @@ export function GamePhaseScreen({
               <div>
                 <h2>Ночь {game.round} — Ходы ролей</h2>
                 <p className="muted">
-                  Отмечайте цели просыпающихся ролей. Ведущий сам решает, кто выбыл
-                  утром.
+                  Отмечайте цели просыпающихся ролей. Выбывшие утром определяются
+                  автоматически.
                 </p>
               </div>
             </div>
@@ -311,23 +315,6 @@ export function GamePhaseScreen({
             ) : (
               <div className="night-cards-grid">
                 {nightCards.map((card) => {
-                  if (!card.isAlive) {
-                    return (
-                      <article
-                        key={card.key}
-                        className={`night-card night-card-dead card-${card.key}`}
-                      >
-                        <div className="night-card-head">
-                          <h3>{card.title}</h3>
-                          <span className="badge badge-dead">Выбыл</span>
-                        </div>
-                        <p className="muted night-card-bluff">
-                          {card.title} — выбыл (назовите роль для вида)
-                        </p>
-                      </article>
-                    );
-                  }
-
                   const selectedId = game.currentNightChoices[card.key];
                   const selectedTarget =
                     typeof selectedId === 'string'
@@ -398,18 +385,18 @@ export function GamePhaseScreen({
           <section className="panel night-summary-panel">
             <div className="panel-header">
               <div>
-                <h2>Итог ночи (решение ведущего)</h2>
+                <h2>Итог ночи</h2>
                 <p className="muted">
-                  Сверьте ночные действия и отметьте игроков, которые выбывают утром.
+                  Сверьте ночные действия и предварительный итог утра.
                 </p>
               </div>
             </div>
 
-            {aliveNightCards.length > 0 && (
+            {nightCards.length > 0 && (
               <div className="night-choices-recap">
                 <div className="recap-label muted">Записанные действия этой ночи:</div>
                 <div className="summary-chips">
-                  {aliveNightCards.map((card) => {
+                  {nightCards.map((card) => {
                     const targetId = game.currentNightChoices[card.key];
                     const target =
                       typeof targetId === 'string'
@@ -432,29 +419,23 @@ export function GamePhaseScreen({
               </div>
             )}
 
-            <div className="night-deaths-picker">
-              <div className="recap-label">
-                Кто погиб этой ночью? (можно выбрать 0, 1 или несколько)
-              </div>
-              <div className="target-chips" role="group" aria-label="Выбывшие ночью">
-                {alivePlayers.map((player) => {
-                  const isDeadSelected = game.currentNightDeaths.includes(player.id);
-                  return (
-                    <button
-                      key={player.id}
-                      type="button"
-                      className={`death-chip ${isDeadSelected ? 'selected' : ''}`}
-                      onClick={() => onToggleNightDeath(player.id)}
-                      aria-pressed={isDeadSelected}
-                    >
-                      {isDeadSelected ? `✕ ${player.name}` : player.name}
-                      {player.role === 'immortal' && (
-                        <span className="chip-tag">Бессмертный</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
+            <div className="night-predicted-deaths">
+              {predictedDeaths.length > 0 ? (
+                <>
+                  <div className="recap-label">К утру выбывают:</div>
+                  <div className="summary-chips">
+                    {predictedDeaths.map((player) => (
+                      <span key={player.id} className="badge badge-dead">
+                        ✕ {player.name}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="muted night-no-deaths">
+                  К утру: без жертв (нет выстрела, спас Доктор или цель — Бессмертный)
+                </div>
+              )}
             </div>
 
             <div className="actions-row phase-cta">
@@ -463,8 +444,8 @@ export function GamePhaseScreen({
                 className="btn btn-primary btn-lg"
                 onClick={onResolveNightToDay}
               >
-                {selectedDeathsCount > 0
-                  ? `Объявить утро → День ${game.round} (выбыло: ${selectedDeathsCount})`
+                {predictedDeaths.length > 0
+                  ? `Объявить утро → День ${game.round} (выбыло: ${predictedDeaths.length})`
                   : `Объявить утро → День ${game.round} (без жертв)`}
               </button>
             </div>
